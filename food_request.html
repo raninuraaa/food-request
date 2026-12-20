@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Food Request - Sistem Rekomendasi Makanan AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Baloo 2', sans-serif;
+      background-color: #E5E7EB;
+      color: #1F2937;
+    }
+
+    /* Bingkai aplikasi ala layar HP */
+    .app-container {
+      width: 100%;
+      max-width: 100%;
+      min-height: 100vh;
+      margin: 0 auto;
+      background-color: #FAF9F5;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* Tampilan laptop */
+    @media (min-width: 768px) {
+      .app-container {
+        max-width: 1100px;
+        margin: 20px auto;
+        min-height: calc(100vh - 40px);
+        border-radius: 24px;
+        overflow: hidden;
+      }
+
+      main {
+        padding: 32px;
+      }
+    }
+
+    /* Tampilan HP */
+    @media (max-width: 767px) {
+      .app-container {
+        width: 100%;
+        min-height: 100vh;
+      }
+    }
+
+    input[type="range"] {
+      accent-color: #15803D;
+    }
+
+    /* Animasi lingkaran berputar saat loading */
+    .loader {
+      border: 4px solid #DCFCE7;
+      border-top: 4px solid #15803D;
+      border-radius: 50%;
+      width: 36px;
+      height: 36px;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      from {
+        transform: rotate(0deg);
+      }
+
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-container">
+
+    <!-- ===================== HEADER ===================== -->
+    <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center justify-between sticky top-0 z-20">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-xl bg-green-700 text-white flex items-center justify-center font-bold text-lg">🍳
+        </div>
+        <div>
+          <h1 class="font-bold text-base text-green-900 leading-tight">Food Request</h1>
+          <p class="text-[11px] text-gray-500">Asisten Dapur Berbasis AI</p>
+        </div>
+      </div>
+      <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-green-100 text-green-800">✨ </span>
+    </header>
+
+    <!-- ===================== INDIKATOR LANGKAH (Foto > Bahan > Rasa > Resep) ===================== -->
+    <div class="bg-white px-4 py-3 border-b border-gray-100">
+      <div class="flex items-center justify-between text-xs font-semibold">
+        <div id="step-ind-1" class="flex flex-col items-center text-green-700">
+          <span class="w-6 h-6 rounded-full bg-green-700 text-white flex items-center justify-center mb-1">1</span>
+          <span>Foto</span>
+        </div>
+        <div class="h-0.5 flex-1 bg-gray-200 mx-1"></div>
+        <div id="step-ind-2" class="flex flex-col items-center text-gray-400">
+          <span class="w-6 h-6 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center mb-1">2</span>
+          <span>Bahan</span>
+        </div>
+        <div class="h-0.5 flex-1 bg-gray-200 mx-1"></div>
+        <div id="step-ind-3" class="flex flex-col items-center text-gray-400">
+          <span class="w-6 h-6 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center mb-1">3</span>
+          <span>Rasa</span>
+        </div>
+        <div class="h-0.5 flex-1 bg-gray-200 mx-1"></div>
+        <div id="step-ind-4" class="flex flex-col items-center text-gray-400">
+          <span class="w-6 h-6 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center mb-1">4</span>
+          <span>Resep</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== OVERLAY LOADING ===================== -->
+    <div id="loading-overlay" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-xs w-full text-center shadow-xl">
+        <div class="loader mx-auto mb-4"></div>
+        <h3 id="loading-title" class="font-bold text-gray-900 text-base mb-1">Memproses dengan AI...</h3>
+        <p id="loading-desc" class="text-xs text-gray-500">Mohon tunggu sebentar</p>
+      </div>
+    </div>
+
+    <!-- ===================== MODAL KAMERA LIVE ===================== -->
+    <div id="camera-modal"
+      class="hidden fixed inset-0 bg-black z-50 flex flex-col justify-between max-w-[430px] mx-auto">
+      <div class="p-4 flex justify-between items-center text-white bg-black/70">
+        <span class="font-bold text-sm">📸 Arahkan ke Bahan Makanan</span>
+        <button onclick="closeLiveCamera()"
+          class="px-3 py-1.5 bg-white/20 hover:bg-white/30 rounded-full text-xs font-bold">✕ Tutup</button>
+      </div>
+
+      <video id="live-video" autoplay playsinline class="w-full flex-1 object-cover bg-black"></video>
+      <canvas id="capture-canvas" class="hidden"></canvas>
+
+      <div class="p-6 bg-black/85 flex justify-around items-center">
+        <div class="w-10"></div>
+        <button onclick="captureLivePhoto()"
+          class="w-16 h-16 rounded-full bg-white border-4 border-green-500 flex items-center justify-center text-2xl shadow-lg active:scale-95 transition"
+          title="Jepret Foto">📷</button>
+        <button onclick="switchLiveCamera()"
+          class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-base"
+          title="Ganti Kamera Depan/Belakang">🔄</button>
+      </div>
+    </div>
+
+    <!-- ===================== ISI UTAMA (5 LAYAR) ===================== -->
+    <main class="flex-1 p-4 pb-24 overflow-y-auto">
+
+      <!-- ---------- LAYAR 1: BERANDA / UNGGAH FOTO ---------- -->
+      <section id="screen-1" class="space-y-4">
+        <div class="bg-gradient-to-br from-green-700 to-green-800 rounded-3xl p-5 text-white shadow-md">
+          <span class="inline-block bg-white/20 text-xs font-semibold px-3 py-1 rounded-full mb-2">👋 Halo,
+            Teman!</span>
+          <h2 class="text-xl font-extrabold leading-snug mb-1">Kenali Makananmu, Temukan Inspirasi Resep Sesuai Selera
+          </h2>
+          <p class="text-xs text-green-100 leading-relaxed">Arahkan kamera ke bahan atau makanan yang ada.</p>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-3">
+          <!-- Input file tersembunyi (dipicu oleh tombol di bawah) -->
+          <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden"
+            onchange="handleImageUpload(event)">
+          <input type="file" id="gallery-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+
+          <button onclick="openLiveCamera()"
+            class="w-full py-4 px-4 bg-green-700 hover:bg-green-800 active:scale-[0.99] transition text-white font-bold rounded-2xl flex items-center justify-center gap-2.5 text-base shadow-sm">
+            <span class="text-xl">📸</span> Ambil Foto Langsung
+          </button>
+
+          <button onclick="document.getElementById('gallery-input').click()"
+            class="w-full py-3.5 px-4 bg-orange-50 hover:bg-orange-100 active:scale-[0.99] transition text-orange-800 border border-orange-200 font-bold rounded-2xl flex items-center justify-center gap-2.5 text-base">
+            <span class="text-xl">🖼️</span> Pilih dari Galeri
+          </button>
+
+          <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500 pt-1">
+            <span>🔒</span>
+            <span>Foto diproses instan & tidak disimpan permanen</span>
+          </div>
+        </div>
+
+        <!-- Demo cepat tanpa foto -->
+        <div class="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-bold text-sm text-gray-800">⚡ Rekomendasi Cepat</h3>
+            <span class="text-[11px] text-orange-600 font-semibold">Tanpa Foto</span>
+          </div>
+          <p class="text-xs text-gray-500 mb-3">Klik paket bahan di bawah ini untuk langsung mencoba simulasi deteksi
+            bahan:</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              onclick="loadDemoIngredients(['Telur Ayam (3 butir)', 'Tomat Merah (2 buah)', 'Bawang Merah (4 siung)', 'Sawi Hijau (1 ikat)'])"
+              class="text-left p-3 rounded-2xl bg-green-50 hover:bg-green-100 border border-green-200 transition">
+              <div class="font-bold text-xs text-green-900">🥚 Paket Anak Kos 1</div>
+              <div class="text-[11px] text-green-700 mt-0.5">Telur, Tomat, Bawang, Sawi</div>
+            </button>
+            <button
+              onclick="loadDemoIngredients(['Mi Instan (1 bungkus)', 'Tahu Putih (3 potong)', 'Telur Ayam (1 butir)', 'Cabai Rawit (5 buah)'])"
+              class="text-left p-3 rounded-2xl bg-orange-50 hover:bg-orange-100 border border-orange-200 transition">
+              <div class="font-bold text-xs text-orange-900">🍜 Paket Tanggal Tua</div>
+              <div class="text-[11px] text-orange-700 mt-0.5">Mi Instan, Tahu, Telur, Cabai</div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- LAYAR 2: KONFIRMASI BAHAN ---------- -->
+      <section id="screen-2" class="hidden space-y-4">
+        <div class="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
+          <div id="preview-wrapper" class="hidden mb-3 relative rounded-2xl overflow-hidden bg-gray-100 h-44">
+            <img id="image-preview" src="" alt="Preview Bahan" class="w-full h-full object-cover">
+            <span class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-3 py-1 rounded-full font-semibold">✨
+              Foto Bahan Siap</span>
+          </div>
+
+          <div class="flex items-center justify-between mb-1">
+            <h2 class="font-extrabold text-lg text-gray-900">Bahan Terdeteksi</h2>
+            <span class="text-xs font-bold bg-green-100 text-green-800 px-2.5 py-0.5 rounded-full">✨ AI</span>
+          </div>
+          <p class="text-xs text-gray-500 mb-3">Periksa kembali hasil deteksi AI. Edit, hapus, atau tambah bahan agar
+            resep akurat.</p>
+
+          <!-- Daftar bahan diisi oleh JavaScript (fungsi renderIngredients) -->
+          <div id="ingredients-list" class="space-y-2.5 mb-3"></div>
+
+          <!-- Tambah bahan manual -->
+          <div class="flex gap-2 pt-2 border-t border-gray-100">
+            <input type="text" id="new-ingredient-input" placeholder="Tambah bahan (cth: Kecap 2 sdm)"
+              class="flex-1 text-sm px-3.5 py-2.5 rounded-xl border border-gray-300 focus:outline-none focus:border-green-600"
+              onkeypress="if(event.key==='Enter') addManualIngredient()">
+            <button onclick="addManualIngredient()"
+              class="px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl text-sm">+
+              Tambah</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="goToScreen(1)" class="w-1/3 py-3.5 bg-gray-200 text-gray-700 font-bold rounded-2xl text-sm">←
+            Foto Ulang</button>
+          <button onclick="goToScreen(3)"
+            class="w-2/3 py-3.5 bg-green-700 hover:bg-green-800 text-white font-bold rounded-2xl text-base shadow-sm">Lanjut
+            Atur Rasa →</button>
+        </div>
+      </section>
+
+      <!-- ---------- LAYAR 3: PREFERENSI RASA, ALERGI, WAKTU ---------- -->
+      <section id="screen-3" class="hidden space-y-4">
+        <div class="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm space-y-4">
+          <div>
+            <span class="text-xs font-bold text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full">✨ AI Smart
+              Tuning</span>
+            <h2 class="font-extrabold text-lg text-gray-900 mt-1">Atur Selera & Waktumu</h2>
+            <p class="text-xs text-gray-500">Sesuaikan komposisi bumbu, pantangan alergi, dan waktu memasak.</p>
+          </div>
+
+          <!-- 5 slider rasa. id slider = "slider-NAMA", id angka = "val-NAMA" -->
+          <div class="space-y-3 bg-gray-50 p-3.5 rounded-2xl">
+            <h3 class="font-bold text-sm text-gray-800">Profil Bumbu & Rasa</h3>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span>🍯 Manis</span>
+                <span id="val-manis" class="text-green-700">50%</span>
+              </div>
+              <input type="range" id="slider-manis" min="0" max="100" value="50" class="w-full"
+                oninput="showSliderValue('manis')">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span>🧂 Asin</span>
+                <span id="val-asin" class="text-green-700">60%</span>
+              </div>
+              <input type="range" id="slider-asin" min="0" max="100" value="60" class="w-full"
+                oninput="showSliderValue('asin')">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span>🌶️ Pedas</span>
+                <span id="val-pedas" class="text-orange-600">70%</span>
+              </div>
+              <input type="range" id="slider-pedas" min="0" max="100" value="70" class="w-full"
+                oninput="showSliderValue('pedas')">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span>🍋 Asam</span>
+                <span id="val-asam" class="text-green-700">30%</span>
+              </div>
+              <input type="range" id="slider-asam" min="0" max="100" value="30" class="w-full"
+                oninput="showSliderValue('asam')">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span>✨ Gurih (Umami)</span>
+                <span id="val-gurih" class="text-green-700">80%</span>
+              </div>
+              <input type="range" id="slider-gurih" min="0" max="100" value="80" class="w-full"
+                oninput="showSliderValue('gurih')">
+            </div>
+          </div>
+
+          <!-- Pantangan & alergi -->
+          <div>
+            <h3 class="font-bold text-sm text-gray-800 mb-2">🛡️ Pantangan & Alergi (Wajib Dihindari)</h3>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="toggleAllergy(this, 'Kacang')"
+                class="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-300 text-gray-700">🥜
+                Kacang</button>
+              <button type="button" onclick="toggleAllergy(this, 'Seafood')"
+                class="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-300 text-gray-700">🦐
+                Seafood</button>
+              <button type="button" onclick="toggleAllergy(this, 'Susu')"
+                class="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-300 text-gray-700">🥛
+                Susu</button>
+              <button type="button" onclick="toggleAllergy(this, 'Gluten')"
+                class="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-300 text-gray-700">🌾
+                Gluten</button>
+              <button type="button" onclick="toggleAllergy(this, 'Telur')"
+                class="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-300 text-gray-700">🥚
+                Telur</button>
+            </div>
+          </div>
+
+          <!-- Target waktu masak -->
+          <div>
+            <h3 class="font-bold text-sm text-gray-800 mb-2">⏱️ Target Waktu Masak</h3>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="cook_time" value="Cepat (< 15 menit)" class="peer hidden" checked>
+                <div
+                  class="p-2.5 text-center rounded-2xl border border-gray-200 peer-checked:bg-green-700 peer-checked:text-white peer-checked:border-green-700 transition">
+                  <div class="font-bold text-xs">⚡ Cepat</div>
+                  <div class="text-[10px] opacity-80">&lt; 15 mnt</div>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="cook_time" value="Sedang (15 - 30 menit)" class="peer hidden">
+                <div
+                  class="p-2.5 text-center rounded-2xl border border-gray-200 peer-checked:bg-green-700 peer-checked:text-white peer-checked:border-green-700 transition">
+                  <div class="font-bold text-xs">🍳 Sedang</div>
+                  <div class="text-[10px] opacity-80">15-30 mnt</div>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="cook_time" value="Santai (> 30 menit)" class="peer hidden">
+                <div
+                  class="p-2.5 text-center rounded-2xl border border-gray-200 peer-checked:bg-green-700 peer-checked:text-white peer-checked:border-green-700 transition">
+                  <div class="font-bold text-xs">🍲 Santai</div>
+                  <div class="text-[10px] opacity-80">&gt; 30 mnt</div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="goToScreen(2)" class="w-1/3 py-3.5 bg-gray-200 text-gray-700 font-bold rounded-2xl text-sm">←
+            Bahan</button>
+          <button onclick="generateRecipes()"
+            class="w-2/3 py-3.5 bg-green-700 hover:bg-green-800 text-white font-bold rounded-2xl text-base shadow-md">✨
+            Cari Resep Pilihan</button>
+        </div>
+      </section>
+
+      <!-- ---------- LAYAR 4: DAFTAR REKOMENDASI RESEP ---------- -->
+      <section id="screen-4" class="hidden space-y-4">
+        <div>
+          <span class="text-xs font-bold bg-green-100 text-green-800 px-2.5 py-0.5 rounded-full">✨ Disesuaikan Bahan &
+            Seleramu</span>
+          <h2 class="font-extrabold text-lg text-gray-900 mt-1">Rekomendasi Resep</h2>
+          <p class="text-xs text-gray-500">Pilih salah satu menu untuk melihat langkah memasak & daftar belanja.</p>
+        </div>
+
+        <!-- Kartu resep diisi oleh JavaScript (fungsi renderRecipes) -->
+        <div id="recipes-container" class="space-y-3">
+          <div class="bg-white rounded-3xl p-6 border border-gray-100 text-center space-y-2">
+            <div class="text-3xl">🍳</div>
+            <p class="text-sm font-bold text-gray-800">Belum ada resep yang dibuat</p>
+            <p class="text-xs text-gray-500">Pilih bahan dan atur rasa terlebih dahulu, lalu tekan "Cari Resep Pilihan".
+            </p>
+          </div>
+        </div>
+
+        <button onclick="goToScreen(3)" class="w-full py-3 bg-gray-200 text-gray-700 font-bold rounded-2xl text-sm">←
+          Atur Preferensi Rasa</button>
+      </section>
+
+      <!-- ---------- LAYAR 5: DETAIL RESEP ---------- -->
+      <section id="screen-5" class="hidden space-y-4">
+        <!-- Isi detail diisi oleh JavaScript (fungsi openRecipeDetail) -->
+        <div id="recipe-detail-content" class="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm space-y-4">
+        </div>
+        <button onclick="goToScreen(4)" class="w-full py-3.5 bg-gray-200 text-gray-800 font-bold rounded-2xl text-sm">←
+          Kembali ke Daftar Rekomendasi</button>
+      </section>
+
+    </main>
+
+    <!-- ===================== NAVIGASI BAWAH ===================== -->
+    <nav
+      class="bg-white border-t border-gray-200 px-6 py-2.5 flex justify-between items-center sticky bottom-0 z-20 text-[11px] font-semibold text-gray-500">
+      <button id="nav-1" onclick="goToScreen(1)" class="flex flex-col items-center text-green-700">
+        <span class="text-lg">🏠</span>
+        <span>Beranda</span>
+      </button>
+      <button id="nav-2" onclick="renderIngredients(); goToScreen(2);"
+        class="flex flex-col items-center hover:text-green-700">
+        <span class="text-lg">🥕</span>
+        <span>Bahan</span>
+      </button>
+      <button id="nav-3" onclick="goToScreen(3)" class="flex flex-col items-center hover:text-green-700">
+        <span class="text-lg">🎛️</span>
+        <span>Rasa</span>
+      </button>
+      <button id="nav-4" onclick="goToScreen(4)" class="flex flex-col items-center hover:text-green-700">
+        <span class="text-lg">📖</span>
+        <span>Resep</span>
+      </button>
+    </nav>
+  </div>
+
+
+  <script>
+    // ==========================================================================
+    // 1. DATA APLIKASI (variabel yang berubah selama aplikasi dipakai)
+    // ==========================================================================
+    // Catatan: tidak ada API key di file ini. Semua panggilan ke Groq lewat PHP (folder api/).
+
+    let detectedIngredients = [];  // contoh isi: [{ name: "Tomat (2 buah)", confidence: 95 }]
+    let selectedAllergies = [];    // contoh isi: ["Kacang", "Susu"]
+    let generatedRecipes = [];     // hasil resep dari AI
+
+    let activeStream = null;             // stream kamera yang sedang menyala
+    let currentFacingMode = "environment"; // "environment" = kamera belakang, "user" = kamera depan
+
+
+    // ==========================================================================
+    // 2. FUNGSI BANTU UMUM
+    // ==========================================================================
+
+    function showLoading(title, desc) {
+      document.getElementById('loading-title').innerText = title;
+      document.getElementById('loading-desc').innerText = desc;
+      document.getElementById('loading-overlay').classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      document.getElementById('loading-overlay').classList.add('hidden');
+    }
+
+    // Menampilkan angka persen di samping slider rasa
+    function showSliderValue(name) {
+      const value = document.getElementById('slider-' + name).value;
+      document.getElementById('val-' + name).innerText = value + '%';
+    }
+
+    // Mengambil nama bahan tanpa takaran dalam kurung
+    function getShortName(text) {
+      return text.split('(')[0].trim();
+    }
+
+    // Memperkecil foto (maks. 1024px) supaya ukuran kiriman tidak terlalu besar
+    function resizeImage(dataUrl, maxSize = 1024) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+
+    // ==========================================================================
+    // 3. NAVIGASI ANTAR LAYAR
+    // ==========================================================================
+
+    function goToScreen(step) {
+      // a) Sembunyikan semua layar, lalu tampilkan layar yang dipilih
+      for (let i = 1; i <= 5; i++) {
+        document.getElementById('screen-' + i).classList.add('hidden');
+      }
+      document.getElementById('screen-' + step).classList.remove('hidden');
+
+      // b) Layar 5 (detail resep) dianggap masih di langkah 4
+      const activeStep = Math.min(step, 4);
+
+      // c) Perbarui warna indikator langkah dan menu bawah
+      for (let i = 1; i <= 4; i++) {
+        updateStepIndicator(i, i <= activeStep);
+        updateBottomNav(i, i === activeStep);
+      }
+
+      window.scrollTo(0, 0);
+    }
+
+    // Warnai indikator langkah: hijau jika sudah dicapai, abu-abu jika belum
+    function updateStepIndicator(number, isReached) {
+      const indicator = document.getElementById('step-ind-' + number);
+      const circle = indicator.querySelector('span');
+
+      indicator.classList.toggle('text-green-700', isReached);
+      indicator.classList.toggle('text-gray-400', !isReached);
+
+      circle.classList.toggle('bg-green-700', isReached);
+      circle.classList.toggle('text-white', isReached);
+      circle.classList.toggle('bg-gray-200', !isReached);
+      circle.classList.toggle('text-gray-600', !isReached);
+    }
+
+    // Warnai menu bawah: hijau hanya untuk menu yang sedang aktif
+    function updateBottomNav(number, isActive) {
+      document.getElementById('nav-' + number).classList.toggle('text-green-700', isActive);
+    }
+
+
+    // ==========================================================================
+    // 4. KAMERA LIVE
+    // ==========================================================================
+
+    async function openLiveCamera() {
+      try {
+        // Matikan kamera lama jika masih menyala
+        if (activeStream) {
+          activeStream.getTracks().forEach(track => track.stop());
+        }
+
+        activeStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: currentFacingMode },
+          audio: false
+        });
+
+        document.getElementById('live-video').srcObject = activeStream;
+        document.getElementById('camera-modal').classList.remove('hidden');
+      } catch (err) {
+        alert("Kamera tidak dapat diakses (" + err.message + "). Pastikan izin kamera diaktifkan & buka lewat Live Server/HTTPS, atau gunakan Pilih dari Galeri.");
+        document.getElementById('camera-input').click();
+      }
+    }
+
+    function closeLiveCamera() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+        activeStream = null;
+      }
+      document.getElementById('camera-modal').classList.add('hidden');
+    }
+
+    // Ganti kamera depan <-> belakang
+    async function switchLiveCamera() {
+      currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+      await openLiveCamera();
+    }
+
+    // Jepret foto dari video, ubah jadi gambar, lalu kirim ke AI
+    async function captureLivePhoto() {
+      const video = document.getElementById('live-video');
+      const canvas = document.getElementById('capture-canvas');
+
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+
+      const rawImage = canvas.toDataURL('image/jpeg', 0.85);
+      closeLiveCamera();
+
+      const imageData = await resizeImage(rawImage);
+      showImagePreview(imageData);
+      await detectIngredientsFromImage(imageData);
+    }
+
+    // Pilih foto dari galeri
+    function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async function (e) {
+        const imageData = await resizeImage(e.target.result);
+        showImagePreview(imageData);
+        await detectIngredientsFromImage(imageData);
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function showImagePreview(imageData) {
+      document.getElementById('image-preview').src = imageData;
+      document.getElementById('preview-wrapper').classList.remove('hidden');
+    }
+
+
+    // ==========================================================================
+    // 5. PENGOLAHAN JAWABAN AI
+    // ==========================================================================
+
+    // Mengambil objek JSON dari jawaban AI (membuang teks pembuka, ```json, dan <think>)
+    function extractJsonObject(rawText) {
+      if (!rawText || !rawText.trim()) {
+        throw new Error("AI mengembalikan jawaban kosong.");
+      }
+
+      const cleaned = rawText
+        .replace(/<think>[\s\S]*?<\/think>/g, '')
+        .replace(/```json/gi, '')
+        .replace(/```/g, '')
+        .trim();
+
+      const start = cleaned.indexOf('{');
+      const end = cleaned.lastIndexOf('}');
+
+      if (start === -1 || end === -1 || end <= start) {
+        throw new Error("Format jawaban AI tidak lengkap.");
+      }
+
+      const result = JSON.parse(cleaned.substring(start, end + 1));
+
+      if (!result.nama_makanan || !Array.isArray(result.bahan)) {
+        throw new Error("Format data makanan tidak sesuai.");
+      }
+
+      return result;
+    }
+
+
+    // ==========================================================================
+    // 6. LAYAR 1 & 2: DETEKSI & DAFTAR BAHAN
+    // ==========================================================================
+
+    // Demo cepat tanpa foto
+    function loadDemoIngredients(items) {
+      document.getElementById('preview-wrapper').classList.add('hidden');
+
+      detectedIngredients = items.map((name, index) => ({
+        name: name,
+        confidence: (index === 3) ? 68 : (96 - index * 3)
+      }));
+
+      renderIngredients();
+      goToScreen(2);
+    }
+
+    // Kirim foto ke server (PHP) untuk dikenali oleh AI
+    async function detectIngredientsFromImage(imageData) {
+      showLoading(
+        "Visual Food Recognition AI...",
+        "Mengenali makanan dan memperkirakan bahan penyusunnya"
+      );
+
+      try {
+        const response = await fetch("api/detect_bahan.php", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: imageData })
+        });
+
+        const rawText = await response.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error("HTTP " + response.status + " - Server tidak membalas JSON: " + rawText.substring(0, 200));
+        }
+
+        if (!response.ok || data.error) {
+          throw new Error(data.error || "Deteksi gagal.");
+        }
+
+        const hasilDeteksi = extractJsonObject(data.answer);
+        detectedIngredients = hasilDeteksi.bahan;
+
+        alert("Makanan terdeteksi: " + hasilDeteksi.nama_makanan);
+
+      } catch (err) {
+        console.error("Deteksi gagal:", err);
+        alert("Deteksi gagal: " + err.message);
+      }
+
+      hideLoading();
+      renderIngredients();
+      goToScreen(2);
+    }
+
+    // Menampilkan daftar bahan di layar 2
+    function renderIngredients() {
+      const container = document.getElementById('ingredients-list');
+      container.innerHTML = '';
+
+      if (detectedIngredients.length === 0) {
+        container.innerHTML = `<p class="text-xs text-center text-gray-400 py-4">Belum ada bahan. Silakan tambah manual di bawah atau pilih paket di Beranda.</p>`;
+        return;
+      }
+
+      detectedIngredients.forEach((item, index) => {
+        // Confidence di bawah 75% diberi tanda peringatan
+        const isLowConfidence = item.confidence < 75;
+        const badgeClass = isLowConfidence
+          ? 'bg-orange-100 text-orange-800 border border-orange-200'
+          : 'bg-green-100 text-green-800';
+        const badgeText = isLowConfidence
+          ? `⚠️ ${item.confidence}% Periksa kembali`
+          : `✓ ${item.confidence}% Pasti`;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between p-3 rounded-2xl bg-gray-50 border border-gray-200';
+        row.innerHTML = `
+        <div>
+          <div class="font-bold text-sm text-gray-900">${item.name}</div>
+          <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full mt-1 ${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="editIngredient(${index})" class="p-2 text-gray-600 hover:bg-gray-200 rounded-xl text-xs" title="Edit">✏️</button>
+          <button onclick="deleteIngredient(${index})" class="p-2 text-red-600 hover:bg-red-100 rounded-xl text-xs" title="Hapus">🗑️</button>
+        </div>
+      `;
+        container.appendChild(row);
+      });
+    }
+
+    function editIngredient(index) {
+      const newName = prompt("Ubah nama atau takaran bahan:", detectedIngredients[index].name);
+
+      if (newName && newName.trim() !== "") {
+        detectedIngredients[index].name = newName.trim();
+        detectedIngredients[index].confidence = 100;
+        renderIngredients();
+      }
+    }
+
+    function deleteIngredient(index) {
+      detectedIngredients.splice(index, 1);
+      renderIngredients();
+    }
+
+    function addManualIngredient() {
+      const input = document.getElementById('new-ingredient-input');
+      const name = input.value.trim();
+      if (!name) return;
+
+      detectedIngredients.push({ name: name, confidence: 100 });
+      input.value = '';
+      renderIngredients();
+    }
+
+
+    // ==========================================================================
+    // 7. LAYAR 3: PREFERENSI
+    // ==========================================================================
+
+    // Pilih / batalkan pilihan alergi (tombol berubah merah saat dipilih)
+    function toggleAllergy(button, allergyName) {
+      const isSelected = selectedAllergies.includes(allergyName);
+
+      if (isSelected) {
+        selectedAllergies = selectedAllergies.filter(name => name !== allergyName);
+      } else {
+        selectedAllergies.push(allergyName);
+      }
+
+      // Jika sekarang terpilih -> merah, jika tidak -> abu-abu
+      button.classList.toggle('bg-red-600', !isSelected);
+      button.classList.toggle('text-white', !isSelected);
+      button.classList.toggle('border-red-600', !isSelected);
+      button.classList.toggle('border-gray-300', isSelected);
+      button.classList.toggle('text-gray-700', isSelected);
+    }
+
+
+    // ==========================================================================
+    // 8. LAYAR 4: MEMBUAT & MENAMPILKAN RESEP
+    // ==========================================================================
+
+    async function generateRecipes() {
+      if (detectedIngredients.length === 0) {
+        alert("Tambahkan minimal satu bahan.");
+        return;
+      }
+
+      const dataPermintaan = {
+        bahan: detectedIngredients,
+        manis: document.getElementById("slider-manis").value,
+        asin: document.getElementById("slider-asin").value,
+        pedas: document.getElementById("slider-pedas").value,
+        asam: document.getElementById("slider-asam").value,
+        gurih: document.getElementById("slider-gurih").value,
+        waktu: document.querySelector('input[name="cook_time"]:checked').value,
+        alergi: selectedAllergies
+      };
+
+      showLoading(
+        "Meracik Resep...",
+        "Menyimpan permintaan dan resep ke database"
+      );
+
+      try {
+        const response = await fetch("api/generate_resep.php", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(dataPermintaan)
+        });
+
+        const hasil = await response.json();
+
+        if (!response.ok || hasil.status !== "berhasil") {
+          throw new Error(hasil.pesan || "Gagal membuat resep.");
+        }
+
+        generatedRecipes = typeof hasil.jawaban === "string"
+          ? JSON.parse(hasil.jawaban)
+          : hasil.jawaban;
+
+        renderRecipes();
+        hideLoading();
+        goToScreen(4);
+
+      } catch (error) {
+        hideLoading();
+        alert("Terjadi kesalahan: " + error.message);
+      }
+    }
+
+    // Resep cadangan jika AI tidak bisa dihubungi
+    function buildFallbackRecipes(ingredients, waktu, allergies) {
+      const main = getShortName(ingredients[0] || "Telur & Bumbu Dapur");
+      const second = getShortName(ingredients[1] || "Bawang Merah");
+
+      const allergyNote = allergies.length > 0
+        ? `Disesuaikan bebas dari: ${allergies.join(', ')}`
+        : "Tidak ada pantangan alergi yang dipilih";
+
+      return [
+        {
+          nama: `Tumis Praktis ${main}`,
+          emoji: "🍳",
+          kecocokan: 94,
+          waktu: waktu.includes("15") ? "12 menit" : "20 menit",
+          kurang_berapa: 1,
+          deskripsi: "Olahan tumis cepat khas anak kos yang gurih, harum, dan memaksimalkan bahan yang sudah tersedia.",
+          peringatan_alergi: allergyNote,
+          bahan_lengkap: [...ingredients, "1 sdm kecap manis", "1/2 sdt garam & lada", "2 sdm minyak goreng"],
+          bahan_kurang_belanja: ["Kecap manis sachet (Rp 1.000)"],
+          langkah: [
+            `Cuci bersih dan potong semua bahan (${ingredients.join(', ')}) sesuai selera.`,
+            "Panaskan 2 sdm minyak di wajan dengan api sedang, tumis bumbu iris hingga harum.",
+            `Masukkan ${main} dan ${second}, aduk rata selama 4-5 menit.`,
+            "Tambahkan garam, lada, dan kecap manis, masak hingga matang merata lalu sajikan hangat."
+          ]
+        },
+        {
+          nama: "Orak-Arik Pedas Gurih Ala Kos",
+          emoji: "🥘",
+          kecocokan: 89,
+          waktu: "10 menit",
+          kurang_berapa: 0,
+          deskripsi: "Menu sat-set satu wajan dengan bumbu minimalis yang cocok disantap bersama nasi hangat.",
+          peringatan_alergi: allergyNote,
+          bahan_lengkap: [...ingredients, "1/2 sdt kaldu bubuk", "1 sdm minyak goreng"],
+          bahan_kurang_belanja: [],
+          langkah: [
+            "Siapkan wajan anti lengket dan panaskan sedikit minyak.",
+            "Masukkan seluruh bahan utama secara bertahap dimulai dari yang paling lama matang.",
+            "Bumbui dengan kaldu bubuk sesuai tingkat asin dan gurih pilihanmu, aduk hingga matang sempurna."
+          ]
+        },
+        {
+          nama: "Sup Hangat Kuah Bening Segar",
+          emoji: "🍲",
+          kecocokan: 85,
+          waktu: "15 menit",
+          kurang_berapa: 1,
+          deskripsi: "Hidangan berkuah hangat yang ringan dan menenangkan, pas untuk cuaca dingin atau saat kurang enak badan.",
+          peringatan_alergi: allergyNote,
+          bahan_lengkap: [...ingredients, "400 ml air bersih", "1/2 sdt garam & merica"],
+          bahan_kurang_belanja: ["Daun bawang (1 batang)"],
+          langkah: [
+            "Didihkan 400 ml air di panci kecil.",
+            "Masukkan irisan bawang dan bahan utama, rebus selama 5-7 menit hingga empuk.",
+            "Beri garam serta merica, koreksi rasa, lalu angkat dan sajikan selagi panas."
+          ]
+        }
+      ];
+    }
+
+    // Menampilkan kartu resep di layar 4
+    function renderRecipes() {
+      const container = document.getElementById('recipes-container');
+      container.innerHTML = '';
+
+      generatedRecipes.forEach((recipe, index) => {
+        // Label: semua bahan ada, atau masih kurang beberapa
+        const missingInfo = (recipe.kurang_berapa === 0)
+          ? `<span class="text-xs font-semibold text-green-700 bg-green-50 px-2.5 py-1 rounded-lg">✓ Semua bahan tersedia</span>`
+          : `<span class="text-xs font-semibold text-orange-700 bg-orange-50 px-2.5 py-1 rounded-lg">🛒 Kurang ${recipe.kurang_berapa} bahan</span>`;
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-3xl p-4 border border-gray-100 shadow-sm space-y-3';
+        card.innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div class="w-14 h-14 rounded-2xl bg-green-50 flex items-center justify-center text-3xl shrink-0">${recipe.emoji || '🍽️'}</div>
+          <div class="flex-1">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-xs font-bold bg-green-700 text-white px-2.5 py-0.5 rounded-full">✨ ${recipe.kecocokan}% cocok</span>
+              <span class="text-xs text-gray-500 font-medium">⏱️ ${recipe.waktu}</span>
+            </div>
+            <h3 class="font-extrabold text-base text-gray-900 leading-snug">${recipe.nama}</h3>
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          ${missingInfo}
+          <button onclick="openRecipeDetail(${index})" class="px-4 py-2 bg-green-700 hover:bg-green-800 text-white font-bold rounded-xl text-xs">Lihat Resep →</button>
+        </div>
+      `;
+        container.appendChild(card);
+      });
+    }
+
+
+    // ==========================================================================
+    // 9. LAYAR 5: DETAIL RESEP
+    // ==========================================================================
+
+    function openRecipeDetail(index) {
+      const recipe = generatedRecipes[index];
+
+      // Daftar bahan
+      const ingredientsHtml = recipe.bahan_lengkap
+        .map(item => `<li class="flex items-center gap-2 text-sm text-gray-700"><span class="text-green-600">✓</span> ${item}</li>`)
+        .join('');
+
+      // Daftar belanja (atau pesan jika tidak ada yang perlu dibeli)
+      const hasShoppingList = recipe.bahan_kurang_belanja && recipe.bahan_kurang_belanja.length > 0;
+      const shoppingHtml = hasShoppingList
+        ? recipe.bahan_kurang_belanja.map(item => `<li class="text-xs text-orange-900">• ${item}</li>`).join('')
+        : `<li class="text-xs text-green-800">Tidak ada bahan tambahan yang perlu dibeli!</li>`;
+
+      // Langkah memasak
+      const stepsHtml = recipe.langkah.map((step, i) => `
+      <div class="flex gap-3 items-start">
+        <span class="w-6 h-6 rounded-full bg-green-700 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
+        <p class="text-sm text-gray-700 leading-relaxed">${step}</p>
+      </div>
+    `).join('');
+
+      // Rakit semuanya menjadi satu halaman detail
+      document.getElementById('recipe-detail-content').innerHTML = `
+      <div class="text-center pb-2 border-b border-gray-100">
+        <div class="text-5xl mb-2">${recipe.emoji || '🍲'}</div>
+        <span class="text-xs font-bold bg-green-100 text-green-800 px-3 py-1 rounded-full">✨ Resep Buatan • ${recipe.kecocokan}% Cocok</span>
+        <h2 class="font-extrabold text-xl text-gray-900 mt-2">${recipe.nama}</h2>
+        <p class="text-xs text-gray-500 mt-1">${recipe.deskripsi}</p>
+        <div class="mt-2 inline-block text-xs font-semibold text-gray-600 bg-gray-100 px-3 py-1 rounded-full">⏱️ Estimasi Waktu: ${recipe.waktu}</div>
+      </div>
+
+      <!-- Peringatan alergi -->
+      <div class="p-3 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-2.5">
+        <span class="text-lg">⚠️</span>
+        <div>
+          <div class="font-bold text-xs text-red-900">Info Alergi & Keamanan</div>
+          <div class="text-xs text-red-700 mt-0.5">${recipe.peringatan_alergi}</div>
+        </div>
+      </div>
+
+      <!-- Daftar bahan -->
+      <div>
+        <h3 class="font-bold text-sm text-gray-900 mb-2">🥗 Daftar Bahan & Takaran</h3>
+        <ul class="space-y-1.5">${ingredientsHtml}</ul>
+      </div>
+
+      <!-- Daftar belanja -->
+      <div class="p-3.5 rounded-2xl bg-orange-50 border border-orange-200">
+        <h3 class="font-bold text-xs text-orange-900 mb-1.5">🛒 Daftar Belanja (Bahan yang Kurang)</h3>
+        <ul class="space-y-1">${shoppingHtml}</ul>
+      </div>
+
+      <!-- Langkah memasak -->
+      <div>
+        <h3 class="font-bold text-sm text-gray-900 mb-3">👨‍🍳 Langkah Memasak</h3>
+        <div class="space-y-3">${stepsHtml}</div>
+      </div>
+
+      <!-- Umpan balik -->
+      <div class="pt-3 border-t border-gray-100 text-center space-y-2">
+        <p class="text-xs font-semibold text-gray-700">
+          Apakah rekomendasi resep ini cocok?
+        </p>
+
+        <div class="flex justify-center gap-3">
+          <button onclick="kirimFeedback(${recipe.id_resep}, 'suka')"
+            class="px-5 py-2 rounded-xl bg-green-100 hover:bg-green-200 text-green-800 font-bold text-xs">
+            👍 Suka
+          </button>
+
+          <button onclick="kirimFeedback(${recipe.id_resep}, 'kurang_cocok')"
+            class="px-5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs">
+            👎 Kurang Cocok
+          </button>
+        </div>
+
+        <p class="text-[10px] text-gray-400 pt-2">
+          Catatan: Resep dibuat oleh AI, selalu periksa kematangan dan kebersihan bahan makanan.
+        </p>
+      </div>
+    `;
+
+      goToScreen(5);
+    }
+
+    async function kirimFeedback(idResep, penilaian) {
+      try {
+        const response = await fetch("api/simpan_feedback.php", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id_resep: idResep,
+            penilaian: penilaian
+          })
+        });
+
+        const hasil = await response.json();
+
+        if (hasil.status === "berhasil") {
+          alert("Terima kasih! Feedback berhasil disimpan.");
+        } else {
+          alert("Gagal menyimpan: " + hasil.pesan);
+        }
+
+      } catch (error) {
+        console.error(error);
+        alert("Terjadi kesalahan saat mengirim feedback.");
+      }
+    }
+
+  </script>
+
+</body>
+
+</html>

@@ -1,8 +1,9 @@
 <?php
-$host = "localhost";
-$user = "root";
-$password = "";
-$database = "food_request";
+$host = "aws-1-ap-northeast-1.pooler.supabase.com";
+$port = "5432";
+$user = "postgres.tgemasutlygboskbczjh";
+$password = "Howdiarn8.123";
+$database = "postgres";
 
 $conn = new mysqli($host, $user, $password, $database);
 

@@ -3,9 +3,10 @@
 header("Content-Type: application/json; charset=UTF-8");
 
 require_once __DIR__ . "/../koneksi.php";
-require_once __DIR__ . "/groq.php";
+require_once __DIR__ . "/../lib/groq.php";
 
-function ambilDurasi($text) {
+function ambilDurasi($text)
+{
     return preg_match('/\d+/', (string)$text, $m)
         ? (int)$m[0]
         : 0;
@@ -367,13 +368,13 @@ try {
             JSON_UNESCAPED_UNICODE
         )
     ], JSON_UNESCAPED_UNICODE);
-
 } catch (Throwable $e) {
 
     if (isset($conn)) {
         try {
             $conn->rollback();
-        } catch (Throwable $ignored) {}
+        } catch (Throwable $ignored) {
+        }
     }
 
     http_response_code(400);
@@ -383,4 +384,3 @@ try {
         "pesan" => $e->getMessage()
     ], JSON_UNESCAPED_UNICODE);
 }
-?>

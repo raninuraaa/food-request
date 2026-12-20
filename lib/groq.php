@@ -1,16 +1,18 @@
 <?php
 
-// Membaca konfigurasi dari file .env
+// Lokal: baca file .env. Di Vercel: file tidak ada, pakai environment variable.
 $envPath = dirname(__DIR__) . '/.env';
 
-if (!file_exists($envPath)) {
-    throw new Exception('.env tidak ditemukan.');
+$env = [];
+if (file_exists($envPath)) {
+    $env = parse_ini_file($envPath, false, INI_SCANNER_RAW) ?: [];
 }
 
-$env = parse_ini_file($envPath, false, INI_SCANNER_RAW);
-
-if ($env === false) {
-    throw new Exception('Gagal membaca file .env.');
+foreach (['GROQ_API_KEY', 'GROQ_URL', 'GROQ_TEXT_MODEL', 'GROQ_VISION_MODEL'] as $k) {
+    $v = getenv($k);
+    if ($v !== false && $v !== '') {
+        $env[$k] = $v;
+    }
 }
 
 // Konfigurasi Groq
@@ -28,7 +30,8 @@ if (empty($GROQ_TEXT_MODEL)) {
 
 
 // Fungsi meminta jawaban dari Groq
-function askGroq($messages, $model = null, $temperature = 0.4, $maxTokens = 2500, $extra = []) {
+function askGroq($messages, $model = null, $temperature = 0.4, $maxTokens = 2500, $extra = [])
+{
 
     global $GROQ_API_KEY, $GROQ_URL, $GROQ_TEXT_MODEL;
 
@@ -49,7 +52,7 @@ function askGroq($messages, $model = null, $temperature = 0.4, $maxTokens = 2500
             "Authorization: Bearer " . $GROQ_API_KEY
         ],
         CURLOPT_POSTFIELDS => json_encode($data, JSON_UNESCAPED_UNICODE),
-        CURLOPT_TIMEOUT => 90
+        CURLOPT_TIMEOUT => 55
     ]);
 
     $response = curl_exec($ch);
@@ -79,7 +82,8 @@ function askGroq($messages, $model = null, $temperature = 0.4, $maxTokens = 2500
 
 
 // Mengambil JSON Array dari jawaban AI
-function extractJsonArray($text) {
+function extractJsonArray($text)
+{
 
     $text = preg_replace('/```(?:json)?|```/i', '', trim($text));
 
@@ -98,5 +102,3 @@ function extractJsonArray($text) {
 
     return $data;
 }
-
-?>

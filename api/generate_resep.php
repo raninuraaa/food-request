@@ -1,18 +1,18 @@
 <?php
-
 header("Content-Type: application/json; charset=UTF-8");
 
-require_once __DIR__ . "/../koneksi.php";
-require_once __DIR__ . "/../lib/groq.php";
+// Cegah error PHP tampil sebagai HTML
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
 
 function ambilDurasi($text)
 {
-    return preg_match('/\d+/', (string)$text, $m)
-        ? (int)$m[0]
-        : 0;
+    return preg_match('/\d+/', (string)$text, $m) ? (int)$m[0] : 0;
 }
 
 try {
+    require_once __DIR__ . "/../koneksi.php";
+    require_once __DIR__ . "/../lib/groq.php";
 
     $input = json_decode(file_get_contents("php://input"), true);
 
@@ -118,164 +118,80 @@ try {
         throw new Exception("AI tidak menghasilkan resep.");
     }
 
-    $conn->begin_transaction();
+    $conn->beginTransaction();
 
-    // 1. Simpan permintaan resep.
-
+    // 1. Simpan permintaan resep
     $stmt = $conn->prepare("
-        INSERT INTO permintaan_resep
-        (manis, asin, pedas, asam, gurih, waktu_target)
+        INSERT INTO permintaan_resep (manis, asin, pedas, asam, gurih, waktu_target)
         VALUES (?, ?, ?, ?, ?, ?)
+        RETURNING id_permintaan
     ");
+    $stmt->execute([$manis, $asin, $pedas, $asam, $gurih, $waktu]);
+    $idPermintaan = (int)$stmt->fetchColumn();
 
-    $stmt->bind_param(
-        "iiiiis",
-        $manis,
-        $asin,
-        $pedas,
-        $asam,
-        $gurih,
-        $waktu
-    );
-
-    $stmt->execute();
-
-    $idPermintaan = $conn->insert_id;
-
-    $stmt->close();
-
-    // 2. Simpan bahan permintaan.
-
+    // 2. Simpan bahan permintaan
     $stmt = $conn->prepare("
-        INSERT INTO bahan_permintaan
-        (id_permintaan, nama_bahan, confidence)
+        INSERT INTO bahan_permintaan (id_permintaan, nama_bahan, confidence)
         VALUES (?, ?, ?)
     ");
-
     foreach ($clean as $item) {
-
-        $nama = $item["name"];
-        $confidence = $item["confidence"];
-
-        $stmt->bind_param(
-            "isd",
-            $idPermintaan,
-            $nama,
-            $confidence
-        );
-
-        $stmt->execute();
+        $stmt->execute([$idPermintaan, $item["name"], $item["confidence"]]);
     }
 
-    $stmt->close();
-
-    // 3. Simpan alergi yang dipilih.
-
+    // 3. Simpan alergi
     $find = $conn->prepare("
-        SELECT id_alergi
-        FROM alergi
-        WHERE LOWER(nama_alergi) = LOWER(?)
-        LIMIT 1
+        SELECT id_alergi FROM alergi
+        WHERE LOWER(nama_alergi) = LOWER(?) LIMIT 1
     ");
-
     $insert = $conn->prepare("
-        INSERT IGNORE INTO permintaan_alergi
-        (id_permintaan, id_alergi)
+        INSERT INTO permintaan_alergi (id_permintaan, id_alergi)
         VALUES (?, ?)
+        ON CONFLICT DO NOTHING
     ");
-
     foreach ($alergi as $namaAlergi) {
-
-        $namaAlergi = trim((string)$namaAlergi);
-
-        $find->bind_param("s", $namaAlergi);
-        $find->execute();
-
-        $found = $find->get_result()->fetch_assoc();
-
+        $find->execute([trim((string)$namaAlergi)]);
+        $found = $find->fetch();
         if ($found) {
-
-            $idAlergi = (int)$found["id_alergi"];
-
-            $insert->bind_param(
-                "ii",
-                $idPermintaan,
-                $idAlergi
-            );
-
-            $insert->execute();
+            $insert->execute([$idPermintaan, (int)$found["id_alergi"]]);
         }
     }
 
-    $find->close();
-    $insert->close();
-
-    // 4. Siapkan penyimpanan resep.
-
+    // 4. Simpan resep
     $stmtResep = $conn->prepare("
         INSERT INTO resep
-        (
-            id_permintaan,
-            urutan_rekomendasi,
-            nama_resep,
-            emoji,
-            kecocokan,
-            durasi_menit,
-            kurang_berapa,
-            deskripsi,
-            peringatan_alergi
-        )
+        (id_permintaan, urutan_rekomendasi, nama_resep, emoji, kecocokan,
+         durasi_menit, kurang_berapa, deskripsi, peringatan_alergi)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id_resep
     ");
-
     $stmtBahan = $conn->prepare("
-        INSERT INTO resep_bahan
-        (id_resep, nama_bahan, status_bahan)
+        INSERT INTO resep_bahan (id_resep, nama_bahan, status_bahan)
         VALUES (?, ?, ?)
     ");
-
     $stmtLangkah = $conn->prepare("
-        INSERT INTO langkah_resep
-        (id_resep, nomor_langkah, instruksi)
+        INSERT INTO langkah_resep (id_resep, nomor_langkah, instruksi)
         VALUES (?, ?, ?)
     ");
 
     $saved = [];
 
     foreach ($recipes as $i => $r) {
-
-        $nama = (string)($r["nama"] ?? "Resep");
-        $emoji = (string)($r["emoji"] ?? "🍲");
-
-        $cocok = max(
-            0,
-            min(100, (int)($r["kecocokan"] ?? 0))
-        );
-
+        $nama   = (string)($r["nama"] ?? "Resep");
+        $emoji  = (string)($r["emoji"] ?? "🍲");
+        $cocok  = max(0, min(100, (int)($r["kecocokan"] ?? 0)));
         $durasi = ambilDurasi($r["waktu"] ?? "");
 
-        $kurang = $r["bahan_kurang_belanja"] ?? [];
-        $lengkap = $r["bahan_lengkap"] ?? [];
-        $langkah = $r["langkah"] ?? [];
-
-        $kurang = is_array($kurang) ? $kurang : [];
-        $lengkap = is_array($lengkap) ? $lengkap : [];
-        $langkah = is_array($langkah) ? $langkah : [];
+        $kurang  = is_array($r["bahan_kurang_belanja"] ?? null) ? $r["bahan_kurang_belanja"] : [];
+        $lengkap = is_array($r["bahan_lengkap"] ?? null) ? $r["bahan_lengkap"] : [];
+        $langkah = is_array($r["langkah"] ?? null) ? $r["langkah"] : [];
 
         $jumlahKurang = count($kurang);
-
         $deskripsi = (string)($r["deskripsi"] ?? "");
+        $warning   = (string)($r["peringatan_alergi"] ?? "Periksa komposisi bahan.");
 
-        $warning = (string)(
-            $r["peringatan_alergi"] ?? "Periksa komposisi bahan."
-        );
-
-        $urutan = $i + 1;
-
-        $stmtResep->bind_param(
-            "iissiiiis",
+        $stmtResep->execute([
             $idPermintaan,
-            $urutan,
+            $i + 1,
             $nama,
             $emoji,
             $cocok,
@@ -283,80 +199,37 @@ try {
             $jumlahKurang,
             $deskripsi,
             $warning
-        );
-
-        $stmtResep->execute();
-
-        $idResep = $conn->insert_id;
-
-        // Simpan bahan resep.
+        ]);
+        $idResep = (int)$stmtResep->fetchColumn();
 
         foreach ($lengkap as $detail) {
-
             $detail = trim((string)$detail);
-
-            if ($detail === "") {
-                continue;
-            }
+            if ($detail === "") continue;
 
             $status = "tersedia";
-
             foreach ($kurang as $missing) {
-
                 $missing = trim((string)$missing);
-
-                if (
-                    $missing !== "" &&
-                    (
-                        stripos($detail, $missing) !== false ||
-                        stripos($missing, $detail) !== false
-                    )
-                ) {
+                if ($missing !== "" && (
+                    stripos($detail, $missing) !== false ||
+                    stripos($missing, $detail) !== false
+                )) {
                     $status = "kurang";
                     break;
                 }
             }
-
-            $stmtBahan->bind_param(
-                "iss",
-                $idResep,
-                $detail,
-                $status
-            );
-
-            $stmtBahan->execute();
+            $stmtBahan->execute([$idResep, $detail, $status]);
         }
 
-        // Simpan langkah memasak.
-
         foreach ($langkah as $j => $instruction) {
-
             $instruction = trim((string)$instruction);
-
-            if ($instruction === "") {
-                continue;
-            }
-
-            $nomor = $j + 1;
-
-            $stmtLangkah->bind_param(
-                "iis",
-                $idResep,
-                $nomor,
-                $instruction
-            );
-
-            $stmtLangkah->execute();
+            if ($instruction === "") continue;
+            $stmtLangkah->execute([$idResep, $j + 1, $instruction]);
         }
 
         $r["id_resep"] = $idResep;
-
+        $r["kurang_berapa"] = $jumlahKurang;
         $saved[] = $r;
     }
-
-    $stmtResep->close();
-    $stmtBahan->close();
-    $stmtLangkah->close();
 
     $conn->commit();
 
@@ -370,11 +243,8 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
 
-    if (isset($conn)) {
-        try {
-            $conn->rollback();
-        } catch (Throwable $ignored) {
-        }
+    if (isset($conn) && $conn instanceof PDO && $conn->inTransaction()) {
+        $conn->rollBack();
     }
 
     http_response_code(400);

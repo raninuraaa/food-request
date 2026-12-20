@@ -1,0 +1,15 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "functions": {
+        "api/*.php": {
+            "runtime": "vercel-php@0.7.4",
+            "maxDuration": 60
+        }
+    },
+    "rewrites": [
+        {
+            "source": "/",
+            "destination": "/food_request.html"
+        }
+    ]
+}
